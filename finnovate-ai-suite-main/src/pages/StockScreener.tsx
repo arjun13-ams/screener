@@ -1,0 +1,250 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { TrendingUp, Lock, Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+
+const StockScreener = () => {
+  const [query, setQuery] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [results, setResults] = useState<any[]>([]);
+  const [parsedQuery, setParsedQuery] = useState<any>(null);
+  const { user, loading } = useAuth();
+  const { toast } = useToast();
+
+  const handleScreenStocks = async () => {
+    if (!query.trim()) {
+      toast({
+        title: "Query required",
+        description: "Please enter a screening query",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsProcessing(true);
+    setResults([]);
+    setParsedQuery(null);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('stock-screener', {
+        body: { query: query.trim() }
+      });
+
+      if (error) throw error;
+
+      if (data?.results) {
+        setResults(data.results);
+        setParsedQuery(data.parsedQuery);
+        toast({
+          title: "Screening complete",
+          description: `Found ${data.results.length} stocks matching your criteria`,
+        });
+      } else {
+        toast({
+          title: "No results",
+          description: "No stocks matched your screening criteria",
+        });
+      }
+    } catch (error: any) {
+      console.error('Stock screening error:', error);
+      toast({
+        title: "Screening failed",
+        description: error.message || "Failed to screen stocks. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Navbar />
+        
+        <div className="flex-1 flex items-center justify-center py-12 px-4">
+          <Card className="max-w-md p-8 text-center space-y-6">
+            <div className="w-16 h-16 rounded-full bg-primary/10 mx-auto flex items-center justify-center">
+              <Lock className="h-8 w-8 text-primary" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold">Login Required</h2>
+              <p className="text-muted-foreground">
+                Please sign in to access the Stock Screener
+              </p>
+            </div>
+            <Link to="/auth">
+              <Button className="btn-primary w-full">
+                Sign In
+              </Button>
+            </Link>
+          </Card>
+        </div>
+
+        <Footer />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      
+      <div className="flex-1 py-12 px-4">
+        <div className="container mx-auto max-w-4xl">
+          <div className="text-center space-y-4 mb-12">
+            <div className="inline-flex items-center space-x-2 bg-accent/10 text-accent px-4 py-2 rounded-full text-sm font-medium">
+              <TrendingUp className="h-4 w-4" />
+              <span>Stock Screener</span>
+            </div>
+            <h1 className="text-4xl md:text-5xl font-bold">
+              AI-Powered Stock Screening
+            </h1>
+            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
+              Describe what you're looking for in natural language
+            </p>
+          </div>
+
+          <Card className="card-elevated p-8 mb-8">
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Your Query</label>
+                <Textarea
+                  placeholder="Example: RSI below 30 and volume spike 2x SMA 20"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  rows={4}
+                />
+                <Button 
+                  className="btn-primary w-full md:w-auto" 
+                  onClick={handleScreenStocks}
+                  disabled={isProcessing || !query.trim()}
+                >
+                  {isProcessing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Screening...
+                    </>
+                  ) : (
+                    <>
+                      <TrendingUp className="h-4 w-4 mr-2" />
+                      Screen Stocks
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              <div className="bg-muted/50 rounded-lg p-6">
+                <h3 className="font-semibold mb-4">Example Queries:</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li>• RSI below 30</li>
+                  <li>• Price crossed above SMA 50</li>
+                  <li>• Volume spike 2× SMA 20</li>
+                  <li>• MACD crossed above signal</li>
+                  <li>• CCI greater than 100</li>
+                </ul>
+              </div>
+
+              <div className="bg-muted/50 rounded-lg p-6">
+                <h3 className="font-semibold mb-4">Usage Limits:</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li>• <strong>Free Account:</strong> 3 queries per day</li>
+                  <li>• <strong>Premium:</strong> Unlimited queries</li>
+                </ul>
+              </div>
+            </div>
+          </Card>
+
+          {parsedQuery && (
+            <Card className="card-elevated p-6 mb-8">
+              <h3 className="text-lg font-semibold mb-3">Query Analysis</h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div>
+                  <span className="text-muted-foreground">Parser:</span>
+                  <span className="ml-2 font-medium capitalize">{parsedQuery.parser}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Confidence:</span>
+                  <span className={`ml-2 font-medium capitalize ${
+                    parsedQuery.confidence === 'high' ? 'text-green-600' : 
+                    parsedQuery.confidence === 'medium' ? 'text-yellow-600' : 
+                    'text-red-600'
+                  }`}>{parsedQuery.confidence}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Category:</span>
+                  <span className="ml-2 font-medium">{parsedQuery.category}</span>
+                </div>
+                {parsedQuery.modelUsed && (
+                  <div className="col-span-2 md:col-span-1">
+                    <span className="text-muted-foreground">Model:</span>
+                    <span className="ml-2 font-medium text-xs">{parsedQuery.modelUsed}</span>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {results.length > 0 && (
+            <Card className="card-elevated p-8">
+              <h3 className="text-xl font-semibold mb-4">
+                Screening Results ({results.length} stocks)
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2 px-4">Symbol</th>
+                      <th className="text-right py-2 px-4">Close</th>
+                      <th className="text-right py-2 px-4">Volume</th>
+                      <th className="text-right py-2 px-4">Change %</th>
+                      <th className="text-right py-2 px-4">Indicator</th>
+                      <th className="text-right py-2 px-4">Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {results.map((stock, idx) => (
+                      <tr key={idx} className="border-b hover:bg-muted/50">
+                        <td className="py-2 px-4 font-medium">{stock.symbol}</td>
+                        <td className="text-right py-2 px-4">${stock.close?.toFixed(2)}</td>
+                        <td className="text-right py-2 px-4">{stock.volume?.toLocaleString()}</td>
+                        <td className={`text-right py-2 px-4 ${stock.change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {stock.change?.toFixed(2)}%
+                        </td>
+                        <td className="text-right py-2 px-4 text-xs text-muted-foreground uppercase">
+                          {stock.indicator_name}
+                        </td>
+                        <td className="text-right py-2 px-4 font-medium">
+                          {stock.indicator_value?.toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      <Footer />
+    </div>
+  );
+};
+
+export default StockScreener;
